@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  executive-dashboard:
+    build: ./executive-dashboard
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      - analytics-engine
+      - impact-analysis
+  
+  analytics-engine:
+    build: ./analytics-engine
+    ports:
+      - "8088:8088"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    depends_on:
+      - analytics-db
+  
+  impact-analysis:
+    build: ./intelligent-impact-analysis
+    ports:
+      - "8087:8087"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    depends_on:
+      - analytics-db
+  
+  synthetic-data-generator:
+    build: ./synthetic-data-generator
+    ports:
+      - "8089:8089"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    depends_on:
+      - analytics-db
+    volumes:
+      - ./ml-datasets:/app/ml-datasets
+  
+  analytics-db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: analytics_db
+      POSTGRES_USER: analytics_user
+      POSTGRES_PASSWORD: analytics_password
+    ports:
+      - "5438:5432"
+    volumes:
+      - analytics_data:/var/lib/postgresql/data
+
+volumes:
+  analytics_data:

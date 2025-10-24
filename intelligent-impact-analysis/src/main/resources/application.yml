@@ -1,0 +1,39 @@
+server:
+  port: 8087
+
+spring:
+  application:
+    name: intelligent-impact-analysis
+  
+  datasource:
+    url: jdbc:postgresql://localhost:5432/analytics_db
+    username: analytics_user
+    password: analytics_password
+    driver-class-name: org.postgresql.Driver
+  
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+analytics:
+  impact-analysis:
+    enabled: true
+    model-path: /models/impact-prediction
+    confidence-threshold: 0.8
+    risk-thresholds:
+      low: 3.0
+      medium: 6.0
+      high: 8.0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always

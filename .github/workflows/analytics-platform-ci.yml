@@ -1,0 +1,146 @@
+name: Executive Analytics Platform CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  release:
+    types: [ published ]
+
+jobs:
+  test-analytics-engine:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up JDK 17
+      uses: actions/setup-java@v3
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+    
+    - name: Cache Maven dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: ${{ runner.os }}-m2
+    
+    - name: Build Analytics Engine
+      run: |
+        cd analytics-engine
+        mvn clean compile test
+    
+    - name: Build Impact Analysis
+      run: |
+        cd intelligent-impact-analysis
+        mvn clean compile test
+    
+    - name: Build Synthetic Data Generator
+      run: |
+        cd synthetic-data-generator
+        mvn clean compile test
+
+  test-executive-dashboard:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: executive-dashboard/package-lock.json
+    
+    - name: Install Dependencies
+      run: |
+        cd executive-dashboard
+        npm ci
+    
+    - name: Run Dashboard Tests
+      run: |
+        cd executive-dashboard
+        npm test
+    
+    - name: Build Dashboard
+      run: |
+        cd executive-dashboard
+        npm run build
+
+  test-ml-models:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Test ML Model Generation
+      run: |
+        echo "Testing ML model generation scripts..."
+        for script in synthetic-data-generator/scripts/**/*.sh; do
+          if [ -f "$script" ]; then
+            echo "Testing $script"
+            bash -n "$script"
+          fi
+        done
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: [test-analytics-engine, test-executive-dashboard]
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Build Executive Dashboard
+      uses: docker/build-push-action@v4
+      with:
+        context: ./executive-dashboard
+        push: false
+        tags: executive-dashboard:latest
+    
+    - name: Build Analytics Engine
+      uses: docker/build-push-action@v4
+      with:
+        context: ./analytics-engine
+        push: false
+        tags: analytics-engine:latest
+    
+    - name: Build Impact Analysis
+      uses: docker/build-push-action@v4
+      with:
+        context: ./intelligent-impact-analysis
+        push: false
+        tags: impact-analysis:latest
+    
+    - name: Build Synthetic Data Generator
+      uses: docker/build-push-action@v4
+      with:
+        context: ./synthetic-data-generator
+        push: false
+        tags: synthetic-data-generator:latest
+
+  security-scan:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+    
+    - name: Upload Trivy scan results to GitHub Security tab
+      uses: github/codeql-action/upload-sarif@v2
+      if: always()
+      with:
+        sarif_file: 'trivy-results.sarif'
